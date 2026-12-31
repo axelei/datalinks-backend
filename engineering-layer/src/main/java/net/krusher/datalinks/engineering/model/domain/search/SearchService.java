@@ -15,6 +15,7 @@ import net.krusher.datalinks.engineering.model.domain.page.PageEntity;
 import net.krusher.datalinks.engineering.model.domain.upload.UploadEntity;
 import net.krusher.datalinks.engineering.model.domain.user.UserEntity;
 import org.apache.commons.lang3.StringUtils;
+import org.jsoup.Jsoup;
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
@@ -64,7 +65,8 @@ public class SearchService {
             doc.add(new StringField("type", Foundling.FoundlingType.PAGE.name(), Field.Store.YES));
             doc.add(new StoredField("id", e.getId().toString()));
             doc.add(new TextField("title", StringUtils.defaultString(e.getTitle()), Field.Store.NO));
-            doc.add(new TextField("content", content, Field.Store.NO));
+            // Index the visible words only: markup would stick to them and be searchable itself
+            doc.add(new TextField("content", Jsoup.parse(content).text(), Field.Store.NO));
             doc.add(new StoredField("foundling_title", StringUtils.defaultString(e.getTitle())));
             doc.add(new StoredField("foundling_content", e.summarize(content)));
             indexManager.addOrUpdate(docId(Foundling.FoundlingType.PAGE, e.getId().toString()), doc);

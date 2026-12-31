@@ -51,6 +51,12 @@
             <version>${quarkus-lucene.version}</version>
         </dependency>
 
+        <!-- Text extraction for the search index -->
+        <dependency>
+            <groupId>org.jsoup</groupId>
+            <artifactId>jsoup</artifactId>
+        </dependency>
+
         <!-- Mailer -->
         <dependency>
             <groupId>io.quarkus</groupId>

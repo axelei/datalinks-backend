@@ -13,9 +13,12 @@ public final class LuceneAnalyzers {
     public static Analyzer edgeNGramAnalyzer() {
         try {
             return CustomAnalyzer.builder()
-                    .withTokenizer("whitespace")
+                    // Splits on punctuation too, so "¿Qué" is indexed as the word alone
+                    .withTokenizer("standard")
                     .addTokenFilter("lowercase")
                     .addTokenFilter("stop")
+                    // "aqui" and "aquí" find each other
+                    .addTokenFilter("asciiFolding")
                     .addTokenFilter("edgeNGram", "minGramSize", "3", "maxGramSize", "15")
                     .build();
         } catch (IOException e) {

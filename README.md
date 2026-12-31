@@ -11,6 +11,9 @@ Properties example:
 # ==============================================================================
 quarkus.http.host=127.0.0.1
 quarkus.http.port=8007
+# Public host name(s) the proxy forwards in the Host header. Without this,
+# a backend listening on 127.0.0.1 answers 400 to every proxied request.
+quarkus.http.host-validation.allowed-hosts=datalinks.krusher.net
 application.sitename=Datoenlaces
 application.backend.url=http://datalinks.krusher.net/datalinks-backend/
 application.upload.dir=/home/krusher/datalinks-backend/uploads/

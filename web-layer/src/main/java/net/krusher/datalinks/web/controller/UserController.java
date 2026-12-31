@@ -3,6 +3,7 @@ package net.krusher.datalinks.web.controller;
 import net.krusher.datalinks.application.handler.user.LogoutCommandHandler;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.vavr.control.Try;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.inject.Inject;
@@ -30,6 +31,7 @@ import net.krusher.datalinks.application.handler.user.ResetPasswordCommandHandle
 import net.krusher.datalinks.application.handler.user.SignupCommandHandler;
 import net.krusher.datalinks.domain.exception.EngineException;
 import net.krusher.datalinks.domain.model.user.LoginToken;
+import net.krusher.datalinks.domain.model.user.User;
 import net.krusher.datalinks.web.common.CaptchaHelper;
 import net.krusher.datalinks.web.mapper.LoginCommandMapper;
 import net.krusher.datalinks.web.mapper.RequestResetUserCommandMapper;
@@ -84,8 +86,17 @@ public class UserController {
     @GET
     @Path("{name}/get")
     public Response get(@PathParam("name") String name, @HeaderParam(AUTH_HEADER) String userToken) {
+        Optional<String> requester = getUserByLoginTokenCommandHandler.handler(GetUserByLoginTokenCommand.builder().loginToken(toLoginToken(userToken)).build())
+                .map(User::getUsername);
         return getUserCommandHandler.handler(GetUserCommand.builder().username(name).loginToken(toLoginToken(userToken)).build())
-                .map(u -> Response.ok(u).build())
+                .map(u -> {
+                    ObjectNode body = objectMapper.valueToTree(u);
+                    // The address is private: only its owner gets it back
+                    if (requester.filter(u.getUsername()::equals).isPresent()) {
+                        body.put("email", u.getEmail());
+                    }
+                    return Response.ok(body).build();
+                })
                 .orElseGet(() -> Response.status(Response.Status.NOT_FOUND).build());
     }
 
