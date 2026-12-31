@@ -22,10 +22,11 @@ public class LinkerCommandHandler {
     }
 
     public void handler() {
-        final List<String> titles = pageService.findAllTitles().stream().sorted(Comparator.comparingInt(String::length).reversed()).toList();
-        titles.parallelStream().forEach(title -> {
+        // Longest first, so that "Red Fox" wins over "Fox".
+        final List<String> targets = pageService.findUnrestrictedTitles().stream().sorted(Comparator.comparingInt(String::length).reversed()).toList();
+        pageService.findAllTitles().parallelStream().forEach(title -> {
             log.infof("Processing title: %s", title);
-            linkProcessorHelper.processLinkerForTitle(title, titles);
+            linkProcessorHelper.processLinkerForTitle(title, targets);
         });
     }
 

@@ -37,14 +37,34 @@ public class LoginTokenService {
         if (Objects.isNull(token)) {
             return Optional.empty();
         }
-        return loginTokenRepositoryBean.findByIdOptional(token).map(tokenMapper::toModel);
+        return loginTokenRepositoryBean.findByIdOptional(token)
+                .map(tokenMapper::toModel)
+                .filter(loginToken -> loginToken.getCreationDate() == null
+                        || loginToken.getCreationDate().isAfter(expiryLimit()));
+    }
+
+    private static Instant expiryLimit() {
+        return Instant.now().minus(30, ChronoUnit.DAYS);
+    }
+
+    public void deleteById(UUID token) {
+        loginTokenRepositoryBean.deleteById(token);
+    }
+
+    /** Ends the user's sessions, optionally keeping the one making the request. */
+    public void deleteByUserId(UUID userId, UUID keep) {
+        if (keep == null) {
+            loginTokenRepositoryBean.delete("userId", userId);
+        } else {
+            loginTokenRepositoryBean.delete("userId = ?1 and loginToken <> ?2", userId, keep);
+        }
     }
 
     public void deleteExpired() {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaDelete<LoginTokenEntity> delete = cb.createCriteriaDelete(LoginTokenEntity.class);
         Root<LoginTokenEntity> e = delete.from(LoginTokenEntity.class);
-        delete.where(cb.lessThan(e.get("creationDate"), Instant.now().minus(30, ChronoUnit.DAYS)));
+        delete.where(cb.lessThan(e.get("creationDate"), expiryLimit()));
         entityManager.createQuery(delete).executeUpdate();
     }
 

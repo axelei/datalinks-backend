@@ -94,9 +94,11 @@ public class CategoryController {
     @Path("findPages/{query}")
     public Response findPages(@PathParam("query") String query,
                               @QueryParam("page") @DefaultValue("0") int page,
-                              @QueryParam("pageSize") @DefaultValue("10") int pageSize) {
+                              @QueryParam("pageSize") @DefaultValue("10") int pageSize,
+                              @HeaderParam(AUTH_HEADER) String userToken) {
         SearchPaginationModel spm = SearchPaginationModel.builder().query(query).page(page).pageSize(pageSize).build();
-        List<PageShort> pages = findCategoryPagesCommandHandler.handler(searchPaginationCommandMapper.toCommand(spm));
+        List<PageShort> pages = findCategoryPagesCommandHandler.handler(
+                searchPaginationCommandMapper.toCommand(spm), toLoginToken(userToken));
         return Response.ok(pages).build();
     }
 }

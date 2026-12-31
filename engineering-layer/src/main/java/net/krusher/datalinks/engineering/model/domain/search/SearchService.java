@@ -1,5 +1,7 @@
 package net.krusher.datalinks.engineering.model.domain.search;
 
+import net.krusher.datalinks.domain.model.user.ReadScope;
+import java.util.function.Predicate;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
@@ -124,22 +126,22 @@ public class SearchService {
         return type.name() + ":" + id;
     }
 
-    public List<Foundling> titleSearch(String query) {
+    public List<Foundling> titleSearch(String query, ReadScope pageScope, ReadScope fileScope) {
         Query luceneQuery = buildMultiFieldQuery(query, TITLE_FIELDS);
         if (luceneQuery == null) {
             return List.of();
         }
-        return runQuery(luceneQuery, 0, QUICK_LIMIT).stream()
+        return runQuery(luceneQuery, 0, QUICK_LIMIT, doc -> isVisible(doc, pageScope, fileScope)).stream()
                 .map(this::toFoundling)
                 .toList();
     }
 
-    public List<Foundling> search(String query, int page, int pageSize) {
+    public List<Foundling> search(String query, int page, int pageSize, ReadScope pageScope, ReadScope fileScope) {
         Query luceneQuery = buildMultiFieldQuery(query, FULL_FIELDS);
         if (luceneQuery == null) {
             return List.of();
         }
-        return runQuery(luceneQuery, page * pageSize, pageSize).stream()
+        return runQuery(luceneQuery, page * pageSize, pageSize, doc -> isVisible(doc, pageScope, fileScope)).stream()
                 .map(this::toFoundling)
                 .toList();
     }
@@ -156,7 +158,7 @@ public class SearchService {
                 .build();
 
         List<Category> categories = new ArrayList<>();
-        for (Document doc : runQuery(luceneQuery, 0, QUICK_LIMIT)) {
+        for (Document doc : runQuery(luceneQuery, 0, QUICK_LIMIT, doc -> true)) {
             String idStr = doc.get("id");
             if (idStr == null) {
                 continue;
@@ -206,14 +208,40 @@ public class SearchService {
         return tokens;
     }
 
-    private List<Document> runQuery(Query query, int offset, int limit) {
+    /** The index also holds restricted and deleted entries, so every hit is checked against the database. */
+    private boolean isVisible(Document doc, ReadScope pageScope, ReadScope fileScope) {
+        UUID id = UUID.fromString(doc.get("id"));
+        return switch (Foundling.FoundlingType.valueOf(doc.get("type"))) {
+            case PAGE -> {
+                PageEntity page = entityManager.find(PageEntity.class, id);
+                yield page != null && pageScope.allows(page.getReadBlock());
+            }
+            case UPLOAD -> {
+                UploadEntity upload = entityManager.find(UploadEntity.class, id);
+                yield upload != null && fileScope.allows(upload.getReadBlock());
+            }
+            case CATEGORY -> entityManager.find(CategoryEntity.class, id) != null;
+            case USER -> true;
+        };
+    }
+
+    private List<Document> runQuery(Query query, int offset, int limit, Predicate<Document> visible) {
         try {
             return indexManager.withSearcher(searcher -> {
-                TopDocs topDocs = searcher.search(query, offset + limit);
+                TopDocs topDocs = searcher.search(query, Math.max(1, searcher.getIndexReader().maxDoc()));
                 ScoreDoc[] hits = topDocs.scoreDocs;
                 List<Document> docs = new ArrayList<>();
-                for (int i = offset; i < hits.length && docs.size() < limit; i++) {
-                    docs.add(searcher.doc(hits[i].doc));
+                int skipped = 0;
+                for (int i = 0; i < hits.length && docs.size() < limit; i++) {
+                    Document doc = searcher.doc(hits[i].doc);
+                    if (!visible.test(doc)) {
+                        continue;
+                    }
+                    if (skipped < offset) {
+                        skipped++;
+                        continue;
+                    }
+                    docs.add(doc);
                 }
                 return docs;
             });

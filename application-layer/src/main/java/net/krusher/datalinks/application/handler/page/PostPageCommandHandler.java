@@ -1,5 +1,6 @@
 package net.krusher.datalinks.application.handler.page;
 
+import net.krusher.datalinks.application.common.HtmlSanitizer;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -44,7 +45,7 @@ public class PostPageCommandHandler {
         Optional<User> user = userHelper.getUserFromLoginToken(postPageCommand.getLoginTokenId());
         Page page = Page.builder()
                 .title(postPageCommand.getTitle())
-                .content(postPageCommand.getContent())
+                .content(HtmlSanitizer.sanitize(postPageCommand.getContent()))
                 .categories(processCategories(postPageCommand))
                 .slug(SLUGIFY.slugify(postPageCommand.getTitle()))
                 .creator(user.orElse(null))
@@ -53,18 +54,19 @@ public class PostPageCommandHandler {
     }
 
     private void updatePage(Page page, PostPageCommand postPageCommand) {
-        if (!userHelper.userCanEdit(page, postPageCommand.getLoginTokenId())) {
+        if (!userHelper.userCanRead(page, postPageCommand.getLoginTokenId())
+                || !userHelper.userCanEdit(page, postPageCommand.getLoginTokenId())) {
             throw new EngineException(ErrorType.PERMISSIONS_ERROR, "User can't edit this page");
         }
         Optional<User> user = userHelper.getUserFromLoginToken(postPageCommand.getLoginTokenId());
         page.setSlug(SLUGIFY.slugify(postPageCommand.getTitle()));
-        page.setContent(postPageCommand.getContent());
+        page.setContent(HtmlSanitizer.sanitize(postPageCommand.getContent()));
         page.setCategories(processCategories(postPageCommand));
         pageService.updateOrCreate(page, user.orElse(null), postPageCommand.getIp());
     }
 
     private Set<Category> processCategories(PostPageCommand postPageCommand) {
-        Set<Category> categoriesSet = Arrays.stream(postPageCommand.getCategories())
+        Set<Category> categoriesSet = Arrays.stream(Optional.ofNullable(postPageCommand.getCategories()).orElseGet(() -> new Category[0]))
                 .collect(Collectors.toSet());
         for (Category category : categoriesSet) {
             category.setSlug(SLUGIFY.slugify(category.getName()));

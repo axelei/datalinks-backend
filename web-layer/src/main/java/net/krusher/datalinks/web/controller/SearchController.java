@@ -1,5 +1,8 @@
 package net.krusher.datalinks.web.controller;
 
+import jakarta.ws.rs.HeaderParam;
+import static net.krusher.datalinks.web.common.ControllerUtil.AUTH_HEADER;
+import static net.krusher.datalinks.web.common.ControllerUtil.toLoginToken;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
@@ -27,16 +30,19 @@ public class SearchController {
 
     @GET
     @Path("titleSearch/{query}")
-    public Response titleSearch(@PathParam("query") String query) {
-        return Response.ok(titleSearchCommandHandler.handler(query)).build();
+    public Response titleSearch(@PathParam("query") String query,
+                                @HeaderParam(AUTH_HEADER) String userToken) {
+        return Response.ok(titleSearchCommandHandler.handler(query, toLoginToken(userToken))).build();
     }
 
     @GET
     @Path("full/{query}")
     public Response search(@PathParam("query") String query,
                            @QueryParam("page") @DefaultValue("0") int page,
-                           @QueryParam("pageSize") @DefaultValue("10") int pageSize) {
+                           @QueryParam("pageSize") @DefaultValue("10") int pageSize,
+                           @HeaderParam(AUTH_HEADER) String userToken) {
         SearchPaginationModel spm = SearchPaginationModel.builder().query(query).page(page).pageSize(pageSize).build();
-        return Response.ok(searchCommandHandler.handler(searchPaginationCommandMapper.toCommand(spm))).build();
+        return Response.ok(searchCommandHandler.handler(
+                searchPaginationCommandMapper.toCommand(spm), toLoginToken(userToken))).build();
     }
 }

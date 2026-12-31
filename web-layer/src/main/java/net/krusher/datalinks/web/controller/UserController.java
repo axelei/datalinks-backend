@@ -1,5 +1,6 @@
 package net.krusher.datalinks.web.controller;
 
+import net.krusher.datalinks.application.handler.user.LogoutCommandHandler;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.vavr.control.Try;
@@ -62,6 +63,24 @@ public class UserController {
     private final ResetPasswordCommandHandler resetPasswordCommandHandler;
     private final RequestResetUserCommandHandler requestResetUserCommandHandler;
     private final ChangePasswordCommandHandler changePasswordCommandHandler;
+    private final LogoutCommandHandler logoutCommandHandler;
+
+    @GET
+    @Path("me")
+    public Response me(@HeaderParam(AUTH_HEADER) String userToken) {
+        return getUserByLoginTokenCommandHandler.handler(GetUserByLoginTokenCommand.builder().loginToken(toLoginToken(userToken)).build())
+                .map(u -> Response.ok(u).build())
+                .orElseGet(() -> Response.status(Response.Status.NOT_FOUND).build());
+    }
+
+    @POST
+    @Path("/logout")
+    @Consumes(MediaType.WILDCARD)
+    public Response logout(@HeaderParam(AUTH_HEADER) String userToken) {
+        logoutCommandHandler.handler(toLoginToken(userToken));
+        return Response.ok("OK").build();
+    }
+
     @GET
     @Path("{name}/get")
     public Response get(@PathParam("name") String name, @HeaderParam(AUTH_HEADER) String userToken) {
@@ -70,6 +89,8 @@ public class UserController {
                 .orElseGet(() -> Response.status(Response.Status.NOT_FOUND).build());
     }
 
+    /** @deprecated puts the session token in the URL, where it gets logged. Use {@code GET /user/me}. */
+    @Deprecated(forRemoval = true)
     @GET
     @Path("{loginToken}/byLoginToken")
     public Response getByLoginToken(@PathParam("loginToken") String loginToken) {

@@ -1,5 +1,7 @@
 package net.krusher.datalinks.engineering.model.domain.upload;
 
+import net.krusher.datalinks.domain.model.user.ReadScope;
+import static net.krusher.datalinks.engineering.model.domain.ReadScopes.readable;
 import io.vavr.control.Try;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -104,10 +106,12 @@ public class UploadService {
         return md5.charAt(0) + "/" + md5.charAt(0) + md5.charAt(1) + "/" + filename;
     }
 
-    public List<Upload> newUploads(int page, int pageSize) {
+    public List<Upload> newUploads(int page, int pageSize, ReadScope scope) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<UploadEntity> cq = cb.createQuery(UploadEntity.class);
-        cq.orderBy(cb.desc(cq.from(UploadEntity.class).get("creationDate")));
+        Root<UploadEntity> root = cq.from(UploadEntity.class);
+        cq.where(readable(cb, root.get("readBlock"), scope));
+        cq.orderBy(cb.desc(root.get("creationDate")));
         TypedQuery<UploadEntity> query = entityManager.createQuery(cq);
         return query
                 .setFirstResult(page * pageSize)
@@ -117,7 +121,7 @@ public class UploadService {
 
     public void delete(Upload upload) {
         deleteUsages(upload.getId());
-        File file = new File(uploadDir + upload.getSlug());
+        File file = new File(uploadDir + getUploadPath(upload.getMd5(), upload.getSlug()));
         if (file.exists()) {
             file.delete();
         }
@@ -136,10 +140,11 @@ public class UploadService {
         entityManager.merge(uploadUsageEntity);
     }
 
-    public List<PageShort> findUsages(UUID uploadId) {
+    public List<PageShort> findUsages(UUID uploadId, ReadScope pageScope) {
         List<UploadUsageEntity> result = uploadUsageRepositoryBean.find("uploadId", uploadId).list();
         return result.stream()
                 .map(uploadUsageEntity -> pageRepositoryBean.findByIdOptional(uploadUsageEntity.getPageId()).orElseThrow())
+                .filter(page -> pageScope.allows(page.getReadBlock()))
                 .map(pageMapper::toModelShort).toList();
     }
 }

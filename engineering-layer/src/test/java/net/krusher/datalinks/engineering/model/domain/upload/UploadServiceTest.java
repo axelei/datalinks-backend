@@ -1,5 +1,7 @@
 package net.krusher.datalinks.engineering.model.domain.upload;
 
+import net.krusher.datalinks.domain.model.user.ReadScope;
+import net.krusher.datalinks.domain.model.user.UserLevel;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.TestTransaction;
 import io.quarkus.test.junit.QuarkusTest;
@@ -183,7 +185,7 @@ class UploadServiceTest {
         entityManager.persist(usage);
         entityManager.flush();
 
-        List<PageShort> usages = uploadService.findUsages(upload.getId());
+        List<PageShort> usages = uploadService.findUsages(upload.getId(), ReadScope.of(UserLevel.ADMIN, UserLevel.GUEST));
         assertEquals(1, usages.size());
         assertEquals(page.getTitle(), usages.get(0).getTitle());
         assertEquals(page.getSlug(), usages.get(0).getSlug());
@@ -247,7 +249,7 @@ class UploadServiceTest {
                 .inputStream(new ByteArrayInputStream("Second".getBytes()))
                 .build());
 
-        List<Upload> result = uploadService.newUploads(0, 10);
+        List<Upload> result = uploadService.newUploads(0, 10, ReadScope.of(UserLevel.ADMIN, UserLevel.GUEST));
         assertTrue(result.size() >= 2);
 
         for (int i = 0; i < result.size() - 1; i++) {
@@ -275,10 +277,10 @@ class UploadServiceTest {
                 .inputStream(new ByteArrayInputStream("3".getBytes()))
                 .build());
 
-        List<Upload> page1 = uploadService.newUploads(0, 2);
+        List<Upload> page1 = uploadService.newUploads(0, 2, ReadScope.of(UserLevel.ADMIN, UserLevel.GUEST));
         assertEquals(2, page1.size());
 
-        List<Upload> page2 = uploadService.newUploads(1, 2);
+        List<Upload> page2 = uploadService.newUploads(1, 2, ReadScope.of(UserLevel.ADMIN, UserLevel.GUEST));
         assertEquals(1, page2.size());
     }
 }

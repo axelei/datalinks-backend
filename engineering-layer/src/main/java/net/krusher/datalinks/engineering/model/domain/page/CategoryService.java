@@ -1,5 +1,7 @@
 package net.krusher.datalinks.engineering.model.domain.page;
 
+import net.krusher.datalinks.domain.model.user.ReadScope;
+import static net.krusher.datalinks.engineering.model.domain.ReadScopes.readable;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
@@ -74,7 +76,7 @@ public class CategoryService {
                 .map(categoryMapper::toModel);
     }
 
-    public List<PageShort> getPagesByCategorySlug(String categorySlug, int page, int pageSize) {
+    public List<PageShort> getPagesByCategorySlug(String categorySlug, int page, int pageSize, ReadScope scope) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Object[]> cq = cb.createQuery(Object[].class);
 
@@ -85,7 +87,8 @@ public class CategoryService {
 
         cq.select(cb.array(pageRoot, categoryJoin, userJoin))
                 .where(
-                        cb.equal(categoryJoin.get("slug"), categorySlug)
+                        cb.equal(categoryJoin.get("slug"), categorySlug),
+                        readable(cb, pageRoot.get("readBlock"), scope)
                 );
 
         TypedQuery<Object[]> query = entityManager.createQuery(cq);

@@ -20,18 +20,23 @@ public class BlockPageCommandHandler {
     private final UserHelper userHelper;
 
 
+    private static UserLevel toLevel(Integer level) {
+        if (level == null) {
+            return null;
+        }
+        return UserLevel.valueOf(level.intValue())
+                .orElseThrow(() -> new EngineException(ErrorType.BAD_REQUEST, "Invalid block level"));
+    }
+
     @Transactional
     public void handler(BlockPageCommand blockPageCommand) {
         if (!userHelper.isAdmin(blockPageCommand.getLoginToken())) {
             throw new EngineException(ErrorType.PERMISSIONS_ERROR, "User can't block pages");
         }
-        if (UserLevel.valueOf(blockPageCommand.getReadBlock()).isEmpty() || UserLevel.valueOf(blockPageCommand.getWriteBlock()).isEmpty()) {
-            throw new EngineException(ErrorType.BAD_REQUEST, "Invalid block level");
-
-        }
+        UserLevel readBlock = toLevel(blockPageCommand.getReadBlock());
+        UserLevel writeBlock = toLevel(blockPageCommand.getWriteBlock());
         String slug = SLUGIFY.slugify(blockPageCommand.getTitle());
-        pageService.block(slug, UserLevel.valueOf(blockPageCommand.getReadBlock()).get(), UserLevel.valueOf(blockPageCommand.getWriteBlock()).get());
-
+        pageService.block(slug, readBlock, writeBlock);
     }
 
 }
