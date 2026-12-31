@@ -1,5 +1,9 @@
 package net.krusher.datalinks.application.handler.page;
 
+import net.krusher.datalinks.domain.exception.EngineException;
+import net.krusher.datalinks.domain.exception.ErrorType;
+import java.util.UUID;
+import net.krusher.datalinks.application.common.UserHelper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import net.krusher.datalinks.engineering.model.domain.page.PageService;
@@ -18,13 +22,17 @@ import lombok.AllArgsConstructor;
 public class PageEditsCommandHandler {
 
     private final PageService pageService;
+    private final UserHelper userHelper;
 
 
-    public List<Edit> handler(SearchPaginationCommand query) {
+    public List<Edit> handler(SearchPaginationCommand query, UUID loginToken) {
         query.validate();
         Optional<Page> page = pageService.findBySlug(SLUGIFY.slugify(query.getQuery()));
         if (page.isEmpty()) {
             return List.of();
+        }
+        if (!userHelper.userCanRead(page.get(), loginToken)) {
+            throw new EngineException(ErrorType.PERMISSIONS_ERROR, "User can't read this page");
         }
         return pageService.findByPage(page.get(), query.getPage(), query.getPageSize());
     }

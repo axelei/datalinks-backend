@@ -1,5 +1,8 @@
 package net.krusher.datalinks.web.common;
 
+import org.jsoup.nodes.Attribute;
+import java.util.List;
+import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -15,10 +18,22 @@ import java.util.Set;
 
 public class FileValidator {
 
-    private static final Set<String> DANGEROUS_TAGS = Set.of(
-            "script", "object", "embed", "iframe", "form", "input", "meta", "link", "base",
-            "foreignobject", "animate", "animateTransform", "set"
+    // Allowlist, lower case. Namespaced names such as "x:script" never match.
+    private static final Set<String> ALLOWED_TAGS = Set.of(
+            "svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan",
+            "textpath", "defs", "lineargradient", "radialgradient", "stop", "clippath", "mask", "pattern",
+            "marker", "symbol", "use", "image", "title", "desc", "style", "switch", "filter", "feblend",
+            "fecolormatrix", "fecomponenttransfer", "fecomposite", "feconvolvematrix", "fediffuselighting",
+            "fedisplacementmap", "fedistantlight", "fedropshadow", "feflood", "fefunca", "fefuncb", "fefuncg",
+            "fefuncr", "fegaussianblur", "femerge", "femergenode", "femorphology", "feoffset",
+            "fepointlight", "fespecularlighting", "fespotlight", "fetile", "feturbulence"
     );
+
+    private static final String SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+
+    // Links may only point inside the document or to an embedded raster image.
+    private static final Pattern SAFE_HREF = Pattern.compile("^(#|data:image/(png|jpeg|gif|webp)[;,]).*",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
     private static final Set<String> ALLOWED_ATTRIBUTES = Set.of(
             "id", "class", "style", "x", "y", "width", "height", "r", "cx", "cy",
@@ -26,7 +41,7 @@ public class FileValidator {
             "stroke-width", "stroke-dasharray", "stroke-dashoffset", "opacity",
             "transform", "viewbox", "xmlns", "href", "xlink:href", "offset",
             "stop-color", "stop-opacity", "gradientunits", "gradienttransform",
-            "type", "result", "in", "in2", "stddeviation", "dx", "dy", "flood-color",
+            "xmlns:xlink", "type", "result", "in", "in2", "stddeviation", "dx", "dy", "flood-color",
             "flood-opacity", "color-interpolation-filters", "orient", "refx", "refy",
             "markerwidth", "markerheight", "markerunits", "preserveaspectratio",
             "clip-path", "mask-type", "font-family", "font-size", "text-anchor",
@@ -98,15 +113,17 @@ public class FileValidator {
         doc.select("*").forEach(el -> {
             String tagName = el.tagName().toLowerCase();
 
-            if (DANGEROUS_TAGS.contains(tagName)) {
+            if (!ALLOWED_TAGS.contains(tagName)) {
                 el.remove();
                 return;
             }
 
-            el.attributes().asList().removeIf(attr -> {
-                String key = attr.getKey().toLowerCase();
-                return key.startsWith("on") || !ALLOWED_ATTRIBUTES.contains(key);
-            });
+            // asList() is read only, so remove by key from a copy.
+            for (Attribute attr : List.copyOf(el.attributes().asList())) {
+                if (!isAllowed(attr)) {
+                    el.removeAttr(attr.getKey());
+                }
+            }
         });
 
         Element svgElement = doc.selectFirst("svg");
@@ -121,6 +138,17 @@ public class FileValidator {
 
         String xmlDeclaration = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
         return ValidationResult.valid(new ByteArrayInputStream((xmlDeclaration + sanitized).getBytes()));
+    }
+
+    private static boolean isAllowed(Attribute attr) {
+        String key = attr.getKey().toLowerCase();
+        if (!ALLOWED_ATTRIBUTES.contains(key)) {
+            return false;
+        }
+        if (key.equals("href") || key.equals("xlink:href")) {
+            return SAFE_HREF.matcher(attr.getValue().trim()).matches();
+        }
+        return !key.equals("xmlns") || SVG_NAMESPACE.equals(attr.getValue());
     }
 
     private static byte[] readMagicBytes(Path file, int count) throws IOException {

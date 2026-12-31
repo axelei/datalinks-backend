@@ -1,5 +1,8 @@
 package net.krusher.datalinks.engineering.model.domain.page;
 
+import net.krusher.datalinks.domain.model.user.ReadScope;
+import io.quarkus.cache.CacheInvalidateAll;
+import static net.krusher.datalinks.engineering.model.domain.ReadScopes.readable;
 import io.quarkus.cache.CacheInvalidate;
 import io.quarkus.cache.CacheResult;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -71,7 +74,7 @@ public class PageService {
                 .map(pageMapper::toModelShort);
     }
 
-    @CacheInvalidate(cacheName = "pageCount")
+    @CacheInvalidateAll(cacheName = "pageCount")
     public void save(Page page, User user, String ip) {
         PageEntity pageEntity = pageMapper.toEntity(page);
         if (user != null) {
@@ -98,7 +101,7 @@ public class PageService {
         }, () -> save(page, user, ip));
     }
 
-    @CacheInvalidate(cacheName = "pageCount")
+    @CacheInvalidateAll(cacheName = "pageCount")
     public void delete(UUID pageId) {
         deleteEditsForPage(pageId);
         uploadService.deleteUsages(pageId);
@@ -113,7 +116,7 @@ public class PageService {
         entityManager.createQuery(criteriaDelete).executeUpdate();
     }
 
-    public List<PageShort> pagesSortBy(String column, int page, int pageSize) {
+    public List<PageShort> pagesSortBy(String column, int page, int pageSize, ReadScope scope) {
         String safeColumn = ALLOWED_PAGE_COLUMNS.contains(column) ? column : "creationDate";
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Object[]> cq = cb.createQuery(Object[].class);
@@ -123,7 +126,8 @@ public class PageService {
 
         cq.select(cb.array(pageRoot, userRoot))
                 .where(cb.and(
-                        cb.equal(pageRoot.get("creator"), userRoot)
+                        cb.equal(pageRoot.get("creator"), userRoot),
+                        readable(cb, pageRoot.get("readBlock"), scope)
                 ));
 
         cq.orderBy(cb.desc(pageRoot.get(safeColumn)));
@@ -148,7 +152,7 @@ public class PageService {
         });
     }
 
-    public List<Edit> editsSortBy(String column, int page, int pageSize) {
+    public List<Edit> editsSortBy(String column, int page, int pageSize, ReadScope scope) {
         String safeColumn = ALLOWED_EDIT_COLUMNS.contains(column) ? column : "date";
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Object[]> cq = cb.createQuery(Object[].class);
@@ -158,7 +162,8 @@ public class PageService {
         Join<EditEntity, UserEntity> userJoin = editRoot.join("user", JoinType.LEFT);
         Join<EditEntity, PageEntity> pageJoin = editRoot.join("page", JoinType.LEFT);
 
-        cq.select(cb.array(editRoot, userJoin, pageJoin));
+        cq.select(cb.array(editRoot, userJoin, pageJoin))
+                .where(readable(cb, pageJoin.get("readBlock"), scope));
         cq.orderBy(cb.desc(editRoot.get(safeColumn)));
         TypedQuery<Object[]> query = entityManager.createQuery(cq);
         List<Object[]> results = query
@@ -174,10 +179,11 @@ public class PageService {
         }).collect(Collectors.toList());
     }
 
-    public List<PageShort> allPages(int page, int pageSize) {
+    public List<PageShort> allPages(int page, int pageSize, ReadScope scope) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<PageEntity> cq = cb.createQuery(PageEntity.class);
-        cq.from(PageEntity.class);
+        Root<PageEntity> root = cq.from(PageEntity.class);
+        cq.where(readable(cb, root.get("readBlock"), scope));
         TypedQuery<PageEntity> query = entityManager.createQuery(cq);
         return query
                 .setFirstResult(page * pageSize)
@@ -186,10 +192,11 @@ public class PageService {
     }
 
     @CacheResult(cacheName = "pageCount")
-    public int count() {
+    public int count(ReadScope scope) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Long> cq = cb.createQuery(Long.class);
-        cq.select(cb.count(cq.from(PageEntity.class)));
+        Root<PageEntity> root = cq.from(PageEntity.class);
+        cq.select(cb.count(root)).where(readable(cb, root.get("readBlock"), scope));
         return entityManager.createQuery(cq).getSingleResult().intValue();
     }
 
@@ -220,7 +227,7 @@ public class PageService {
         }
     }
 
-    public List<Edit> findByUser(User user, int page, int pageSize) {
+    public List<Edit> findByUser(User user, int page, int pageSize, ReadScope scope) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Object[]> cq = cb.createQuery(Object[].class);
 
@@ -228,7 +235,8 @@ public class PageService {
         Join<EditEntity, PageEntity> pageJoin = editRoot.join("page", JoinType.LEFT);
 
         cq.select(cb.array(editRoot, pageJoin))
-                .where(cb.equal(editRoot.get("user").get("username"), user.getUsername()));
+                .where(cb.equal(editRoot.get("user").get("username"), user.getUsername()),
+                        readable(cb, pageJoin.get("readBlock"), scope));
 
         cq.orderBy(cb.desc(editRoot.get("date")));
         TypedQuery<Object[]> query = entityManager.createQuery(cq);
@@ -279,6 +287,16 @@ public class PageService {
         edit.setUser(userMapper.toModel(editEntity.get().getUser()));
         edit.setPage(pageMapper.toModelShort(editEntity.get().getPage()));
         return Optional.of(edit);
+    }
+
+    /** Titles that may be linked automatically: linking a restricted page would reveal that it exists. */
+    public List<String> findUnrestrictedTitles() {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<String> cq = cb.createQuery(String.class);
+        Root<PageEntity> root = cq.from(PageEntity.class);
+        cq.select(root.get("title"))
+                .where(cb.or(cb.isNull(root.get("readBlock")), cb.equal(root.get("readBlock"), UserLevel.GUEST)));
+        return entityManager.createQuery(cq).getResultList();
     }
 
     public List<String> findAllTitles() {

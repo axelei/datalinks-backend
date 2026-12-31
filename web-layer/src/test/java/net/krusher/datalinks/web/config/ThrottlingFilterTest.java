@@ -1,24 +1,25 @@
 package net.krusher.datalinks.web.config;
 
-import com.github.benmanes.caffeine.cache.Cache;
-import io.github.bucket4j.BlockingBucket;
-import io.github.bucket4j.Bucket;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.net.SocketAddress;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
-import java.lang.reflect.Field;
-
-import org.mockito.ArgumentMatchers;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ThrottlingFilterTest {
 
-    @Test
-    void filterAbortsOnInterruptedException() throws Exception {
+    private static ThrottlingFilter filter() {
         ThrottlingFilter filter = new ThrottlingFilter();
+        filter.capacity = 3;
+        filter.refillTokens = 1;
+        filter.refillMinutes = 1;
+        filter.authCapacity = 1;
 
         RoutingContext rc = Mockito.mock(RoutingContext.class);
         HttpServerRequest req = Mockito.mock(HttpServerRequest.class);
@@ -26,25 +27,43 @@ class ThrottlingFilterTest {
         Mockito.when(rc.request()).thenReturn(req);
         Mockito.when(req.remoteAddress()).thenReturn(sa);
         Mockito.when(sa.host()).thenReturn("1.2.3.4");
+        filter.routingContext = rc;
+        return filter;
+    }
 
-        Field f = ThrottlingFilter.class.getDeclaredField("routingContext");
-        f.setAccessible(true);
-        f.set(filter, rc);
+    private static ContainerRequestContext request(String path) {
+        ContainerRequestContext context = Mockito.mock(ContainerRequestContext.class);
+        UriInfo uriInfo = Mockito.mock(UriInfo.class);
+        Mockito.when(uriInfo.getPath()).thenReturn(path);
+        Mockito.when(context.getUriInfo()).thenReturn(uriInfo);
+        return context;
+    }
 
-        Bucket bucket = Mockito.mock(Bucket.class);
-        BlockingBucket blocking = Mockito.mock(BlockingBucket.class);
-        Mockito.doThrow(new InterruptedException()).when(blocking).consume(1);
-        Mockito.when(bucket.asBlocking()).thenReturn(blocking);
+    private static void assertRejected(ContainerRequestContext context) {
+        ArgumentCaptor<Response> response = ArgumentCaptor.forClass(Response.class);
+        Mockito.verify(context).abortWith(response.capture());
+        assertEquals(429, response.getValue().getStatus());
+    }
 
-        Field cacheField = ThrottlingFilter.class.getDeclaredField("buckets");
-        cacheField.setAccessible(true);
-        Cache<String, Bucket> buckets = (Cache<String, Bucket>) cacheField.get(filter);
-        buckets.put("1.2.3.4", bucket);
+    @Test
+    void rejectsWhenTheAllowanceIsUsedUp() throws Exception {
+        ThrottlingFilter filter = filter();
+        for (int i = 0; i < 3; i++) {
+            ContainerRequestContext allowed = request("/page/Index");
+            filter.filter(allowed);
+            Mockito.verify(allowed, Mockito.never()).abortWith(Mockito.any());
+        }
+        ContainerRequestContext rejected = request("/page/Index");
+        filter.filter(rejected);
+        assertRejected(rejected);
+    }
 
-        ContainerRequestContext crc = Mockito.mock(ContainerRequestContext.class);
-
-        filter.filter(crc);
-
-        Mockito.verify(crc).abortWith(ArgumentMatchers.any());
+    @Test
+    void credentialEndpointsHaveAStricterLimit() throws Exception {
+        ThrottlingFilter filter = filter();
+        filter.filter(request("/user/login"));
+        ContainerRequestContext second = request("/user/login");
+        filter.filter(second);
+        assertRejected(second);
     }
 }

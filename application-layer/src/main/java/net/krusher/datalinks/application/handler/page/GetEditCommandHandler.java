@@ -1,5 +1,8 @@
 package net.krusher.datalinks.application.handler.page;
 
+import net.krusher.datalinks.domain.exception.EngineException;
+import net.krusher.datalinks.domain.exception.ErrorType;
+import net.krusher.datalinks.application.common.UserHelper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import net.krusher.datalinks.engineering.model.domain.page.PageService;
@@ -14,9 +17,15 @@ import lombok.AllArgsConstructor;
 public class GetEditCommandHandler {
 
     private final PageService pageService;
+    private final UserHelper userHelper;
 
 
-    public Optional<Edit> handler(UUID editId) {
-        return pageService.findEditById(editId);
+    public Optional<Edit> handler(UUID editId, UUID loginToken) {
+        Optional<Edit> edit = pageService.findEditById(editId);
+        if (edit.isPresent() && (edit.get().getPage() == null
+                || !userHelper.userCanRead(edit.get().getPage(), loginToken))) {
+            throw new EngineException(ErrorType.PERMISSIONS_ERROR, "User can't read this page");
+        }
+        return edit;
     }
 }

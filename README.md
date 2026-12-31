@@ -50,4 +50,12 @@ quarkus.mailer.start-tls=REQUIRED
 # ==============================================================================
 application.search.index-dir=/home/krusher/datalinks-backend/lucene/
 ```
-This wis listen in localhost only on port 8007, so you can use an inverse proxy such as ``nginx`` to serve the pages. See project [datalinks-project](https://github.com/axelei/datalinks-frontend) for instructions to deploy the frontend part.
+This wis listen in localhost only on port 8007, so you can use an inverse proxy such as ``nginx`` to serve the pages.
+
+Rate limiting and IP logging use the `X-Forwarded-For` header, so the proxy must **overwrite** it
+(appending, as `$proxy_add_x_forwarded_for` does, lets clients choose their own address):
+
+```
+proxy_set_header X-Forwarded-For $remote_addr;
+```
+ See project [datalinks-project](https://github.com/axelei/datalinks-frontend) for instructions to deploy the frontend part.

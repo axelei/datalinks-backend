@@ -1,5 +1,6 @@
 package net.krusher.datalinks.application.common;
 
+import net.krusher.datalinks.domain.model.user.ReadScope;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import net.krusher.datalinks.engineering.model.domain.configlet.ConfigService;
@@ -47,6 +48,18 @@ public class UserHelper {
         UserLevel userLevel = getUserLevel(loginTokenId);
         UserLevel needed = Optional.ofNullable(resourceLevel).orElse(defaultLevel);
         return needed.getLevel() <= userLevel.getLevel();
+    }
+
+    public ReadScope pageScope(UUID loginTokenId) {
+        return scope(ConfigletKey.READ_LEVEL, loginTokenId);
+    }
+
+    public ReadScope fileScope(UUID loginTokenId) {
+        return scope(ConfigletKey.SEE_FILE_LEVEL, loginTokenId);
+    }
+
+    private ReadScope scope(ConfigletKey key, UUID loginTokenId) {
+        return ReadScope.of(getUserLevel(loginTokenId), UserLevel.valueOf(configService.getByKey(key).getValue()));
     }
 
     public boolean userCanRead(Page page, UUID loginTokenId) {

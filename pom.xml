@@ -17,12 +17,15 @@
 
         <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
         <quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
-        <quarkus.platform.version>3.36.0.CR1</quarkus.platform.version>
+        <quarkus.platform.version>3.40.2.1</quarkus.platform.version>
 
         <lombok.version>1.18.46</lombok.version>
         <mapstruct.version>1.7.0.Beta1</mapstruct.version>
         <jandex.version>3.5.3</jandex.version>
         <quarkus-lucene.version>2.3.0</quarkus-lucene.version>
+
+        <!-- Newer than the Quarkus BOM for GHSA-ccrj-gw8r-854m; drop once Quarkus ships 1.67 or later. -->
+        <opentelemetry.version>1.67.0</opentelemetry.version>
 
         <surefire-plugin.version>3.5.5</surefire-plugin.version>
 
@@ -37,6 +40,21 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Imported before the Quarkus BOM so that these versions win. -->
+            <dependency>
+                <groupId>io.opentelemetry</groupId>
+                <artifactId>opentelemetry-bom</artifactId>
+                <version>${opentelemetry.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.opentelemetry</groupId>
+                <artifactId>opentelemetry-bom-alpha</artifactId>
+                <version>${opentelemetry.version}-alpha</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>${quarkus.platform.group-id}</groupId>
                 <artifactId>${quarkus.platform.artifact-id}</artifactId>
@@ -106,7 +124,7 @@
             <dependency>
                 <groupId>org.jsoup</groupId>
                 <artifactId>jsoup</artifactId>
-                <version>1.22.2</version>
+                <version>1.23.2</version>
             </dependency>
             <dependency>
                 <groupId>org.projectlombok</groupId>

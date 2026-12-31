@@ -115,6 +115,9 @@ public class UploadController {
         return Response.ok(inputStream)
                 .type(mediaType)
                 .cacheControl(cc)
+                // Uploads are untrusted: never let one run script on this origin, even when opened directly.
+                .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox")
+                .header("X-Content-Type-Options", "nosniff")
                 .build();
     }
 
@@ -144,7 +147,7 @@ public class UploadController {
         if (upload == null || upload.fileName() == null) {
             return Response.status(Response.Status.BAD_REQUEST).entity("No file provided").build();
         }
-        String fileName = upload.fileName();
+        String fileName = sanitizeFilename(upload.fileName());
         String extension = fileName.substring(fileName.lastIndexOf('.') + 1);
         if (!isValidExtension(extension)) {
             return Response.status(Response.Status.BAD_REQUEST).entity("Unsupported file type").build();
@@ -203,18 +206,18 @@ public class UploadController {
     @POST
     @Path("newUploads")
     @Consumes(MediaType.WILDCARD)
-    public Response newPages(String body) throws JsonProcessingException {
+    public Response newPages(String body, @HeaderParam(AUTH_HEADER) String userToken) throws JsonProcessingException {
         PaginationModel paginationModel = objectMapper.readValue(body, PaginationModel.class);
         List<Upload> pages = newUploadsCommandHandler.handler(PaginationCommand.builder()
                 .page(paginationModel.getPage())
                 .pageSize(paginationModel.getPageSize())
-                .build());
+                .build(), toLoginToken(userToken));
         return Response.ok(pages).build();
     }
 
     @GET
     @Path("usages/{filename}")
-    public Response usages(@PathParam("filename") String filename) {
-        return Response.ok(findUsagesCommandHandler.handler(sanitizeFilename(filename))).build();
+    public Response usages(@PathParam("filename") String filename, @HeaderParam(AUTH_HEADER) String userToken) {
+        return Response.ok(findUsagesCommandHandler.handler(sanitizeFilename(filename), toLoginToken(userToken))).build();
     }
 }

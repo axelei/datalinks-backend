@@ -1,5 +1,6 @@
 package net.krusher.datalinks.engineering.model.domain.page;
 
+import net.krusher.datalinks.domain.model.user.ReadScope;
 import io.quarkus.cache.Cache;
 import io.quarkus.cache.CacheName;
 import io.quarkus.test.InjectMock;
@@ -45,6 +46,8 @@ class PageServiceTest {
     @Inject
     @CacheName("pageCount")
     Cache pageCountCache;
+
+    private static final ReadScope EVERYTHING = ReadScope.of(UserLevel.ADMIN, UserLevel.GUEST);
 
     private User testUser;
     private UserEntity testUserEntity;
@@ -177,7 +180,7 @@ class PageServiceTest {
         pageService.save(Page.builder().slug("p2").title("P2").content("C2").creator(testUser).categories(new HashSet<>()).build(), testUser, "ip");
 
         pageCountCache.invalidateAll().await().indefinitely();
-        assertEquals(2, pageService.count());
+        assertEquals(2, pageService.count(EVERYTHING));
     }
 
     @Test
@@ -204,10 +207,10 @@ class PageServiceTest {
         pageService.save(Page.builder().slug("a2").title("Beta").content("C2").creator(testUser).categories(new HashSet<>()).build(), testUser, "ip");
         pageService.save(Page.builder().slug("a3").title("Gamma").content("C3").creator(testUser).categories(new HashSet<>()).build(), testUser, "ip");
 
-        List<PageShort> page1 = pageService.allPages(0, 2);
+        List<PageShort> page1 = pageService.allPages(0, 2, EVERYTHING);
         assertEquals(2, page1.size());
 
-        List<PageShort> page2 = pageService.allPages(1, 2);
+        List<PageShort> page2 = pageService.allPages(1, 2, EVERYTHING);
         assertEquals(1, page2.size());
     }
 
@@ -226,7 +229,7 @@ class PageServiceTest {
         pageService.save(Page.builder().slug("z-first").title("Zeta").content("C").creator(testUser).categories(new HashSet<>()).build(), testUser, "ip");
         pageService.save(Page.builder().slug("a-first").title("Alpha").content("C").creator(testUser).categories(new HashSet<>()).build(), testUser, "ip");
 
-        List<PageShort> sorted = pageService.pagesSortBy("title", 0, 10);
+        List<PageShort> sorted = pageService.pagesSortBy("title", 0, 10, EVERYTHING);
         assertEquals(2, sorted.size());
         assertEquals("Zeta", sorted.get(0).getTitle());
         assertEquals("Alpha", sorted.get(1).getTitle());
@@ -252,7 +255,7 @@ class PageServiceTest {
                 Page.builder().slug("user-test").title("User Test").content("Content").creator(testUser).categories(new HashSet<>()).build(),
                 testUser, "127.0.0.1");
 
-        List<Edit> edits = pageService.findByUser(testUser, 0, 10);
+        List<Edit> edits = pageService.findByUser(testUser, 0, 10, EVERYTHING);
         assertEquals(1, edits.size());
     }
 
@@ -277,7 +280,7 @@ class PageServiceTest {
                 Page.builder().slug("esb-test").title("Edits Sort").content("Version 1").creator(testUser).categories(new HashSet<>()).build(),
                 testUser, "127.0.0.1");
 
-        List<Edit> edits = pageService.editsSortBy("date", 0, 10);
+        List<Edit> edits = pageService.editsSortBy("date", 0, 10, EVERYTHING);
         assertEquals(1, edits.size());
         assertEquals("Version 1", edits.get(0).getContent());
     }

@@ -116,16 +116,18 @@ public class PageController {
     @Path("-edits/{title}")
     public Response edits(@PathParam("title") String title,
                           @QueryParam("page") @DefaultValue("0") int page,
-                          @QueryParam("pageSize") @DefaultValue("10") int pageSize) {
+                          @QueryParam("pageSize") @DefaultValue("10") int pageSize,
+                          @HeaderParam(AUTH_HEADER) String userToken) {
         SearchPaginationModel spm = SearchPaginationModel.builder().query(title).page(page).pageSize(pageSize).build();
-        List<Edit> result = pageEditsCommandHandler.handler(searchPaginationCommandMapper.toCommand(spm));
+        List<Edit> result = pageEditsCommandHandler.handler(
+                searchPaginationCommandMapper.toCommand(spm), toLoginToken(userToken));
         return Response.ok(result).build();
     }
 
     @GET
     @Path("-randomPage")
-    public Response random() {
-        return getRandomPageCommandHandler.handler()
+    public Response random(@HeaderParam(AUTH_HEADER) String userToken) {
+        return getRandomPageCommandHandler.handler(toLoginToken(userToken))
                 .map(p -> Response.ok(p).build())
                 .orElseGet(() -> Response.status(Response.Status.NOT_FOUND).build());
     }
@@ -134,9 +136,10 @@ public class PageController {
     @Path("-contributions/{username}")
     public Response contributions(@PathParam("username") String username,
                                   @QueryParam("page") @DefaultValue("0") int page,
-                                  @QueryParam("pageSize") @DefaultValue("10") int pageSize) {
+                                  @QueryParam("pageSize") @DefaultValue("10") int pageSize,
+                                  @HeaderParam(AUTH_HEADER) String userToken) {
         SearchPaginationModel spm2 = SearchPaginationModel.builder().query(username).page(page).pageSize(pageSize).build();
-        return Response.ok(getContributionsCommandHandler.handler(searchPaginationCommandMapper.toCommand(spm2))).build();
+        return Response.ok(getContributionsCommandHandler.handler(searchPaginationCommandMapper.toCommand(spm2), toLoginToken(userToken))).build();
     }
 
     @DELETE
@@ -154,16 +157,27 @@ public class PageController {
     @Consumes(MediaType.TEXT_PLAIN)
     @Path("block/{title}")
     public Response block(@PathParam("title") String title,
-                          @QueryParam("readBlock") @DefaultValue("0") int readBlock,
-                          @QueryParam("writeBlock") @DefaultValue("0") int writeBlock,
+                          @QueryParam("readBlock") String readBlock,
+                          @QueryParam("writeBlock") String writeBlock,
                           @HeaderParam(AUTH_HEADER) String userToken) {
         blockPageCommandHandler.handler(BlockPageCommand.builder()
                 .title(title)
-                .readBlock(readBlock)
-                .writeBlock(writeBlock)
+                .readBlock(toLevel(readBlock))
+                .writeBlock(toLevel(writeBlock))
                 .loginToken(toLoginToken(userToken))
                 .build());
         return Response.ok("OK").build();
+    }
+
+    private static Integer toLevel(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(value);
+        } catch (NumberFormatException e) {
+            throw new EngineException(ErrorType.BAD_REQUEST, "Invalid block level");
+        }
     }
 
     @PUT
@@ -188,23 +202,25 @@ public class PageController {
     @POST
     @Path("newPages")
     @Consumes(MediaType.WILDCARD)
-    public Response newPages(String body) throws JsonProcessingException {
+    public Response newPages(String body, @HeaderParam(AUTH_HEADER) String userToken) throws JsonProcessingException {
         PaginationModel paginationModel = objectMapper.readValue(body, PaginationModel.class);
-        return Response.ok(newPagesCommandHandler.handler(paginationCommandMapper.toCommand(paginationModel))).build();
+        return Response.ok(newPagesCommandHandler.handler(
+                paginationCommandMapper.toCommand(paginationModel), toLoginToken(userToken))).build();
     }
 
     @POST
     @Path("recentChanges")
     @Consumes(MediaType.WILDCARD)
-    public Response recentChanges(String body) throws JsonProcessingException {
+    public Response recentChanges(String body, @HeaderParam(AUTH_HEADER) String userToken) throws JsonProcessingException {
         PaginationModel paginationModel = objectMapper.readValue(body, PaginationModel.class);
-        return Response.ok(recentChangesCommandHandler.handler(paginationCommandMapper.toCommand(paginationModel))).build();
+        return Response.ok(recentChangesCommandHandler.handler(
+                paginationCommandMapper.toCommand(paginationModel), toLoginToken(userToken))).build();
     }
 
     @GET
     @Path("-edit/{id}")
-    public Response edit(@PathParam("id") String id) {
-        return getEditCommandHandler.handler(UUID.fromString(id))
+    public Response edit(@PathParam("id") String id, @HeaderParam(AUTH_HEADER) String userToken) {
+        return getEditCommandHandler.handler(UUID.fromString(id), toLoginToken(userToken))
                 .map(e -> Response.ok(e).build())
                 .orElseGet(() -> Response.status(Response.Status.NOT_FOUND).build());
     }

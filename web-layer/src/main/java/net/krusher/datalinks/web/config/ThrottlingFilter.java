@@ -1,9 +1,10 @@
 package net.krusher.datalinks.web.config;
 
+import jakarta.ws.rs.core.UriInfo;
+import java.util.Set;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.bucket4j.Bandwidth;
-import io.github.bucket4j.BlockingBucket;
 import io.github.bucket4j.Bucket;
 import io.vertx.core.net.SocketAddress;
 import io.vertx.ext.web.RoutingContext;
@@ -21,7 +22,12 @@ import java.util.Optional;
 @Provider
 public class ThrottlingFilter implements ContainerRequestFilter {
 
+    private static final Set<String> CREDENTIAL_PATHS = Set.of("user/login", "user/signup", "user/requestReset");
+
     private final Cache<String, Bucket> buckets;
+
+    @ConfigProperty(name = "app.throttling.authCapacity", defaultValue = "10")
+    int authCapacity;
 
     @ConfigProperty(name = "app.throttling.capacity", defaultValue = "120")
     int capacity;
@@ -48,10 +54,10 @@ public class ThrottlingFilter implements ContainerRequestFilter {
                 .build();
     }
 
-    private Bucket createNewBucket() {
+    private Bucket createNewBucket(int size, int refill) {
         Bandwidth limit = Bandwidth.builder()
-                .capacity(capacity)
-                .refillGreedy(refillTokens, Duration.ofMinutes(refillMinutes))
+                .capacity(size)
+                .refillGreedy(refill, Duration.ofMinutes(refillMinutes))
                 .build();
         return Bucket.builder().addLimit(limit).build();
     }
@@ -62,16 +68,26 @@ public class ThrottlingFilter implements ContainerRequestFilter {
                 .map(rc -> rc.request().remoteAddress())
                 .map(SocketAddress::host)
                 .orElse("unknown");
-        Bucket bucket = buckets.get(clientIp, k -> createNewBucket());
-        BlockingBucket blockingBucket = bucket.asBlocking();
-        try {
-            blockingBucket.consume(1);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            requestContext.abortWith(Response.status(Response.Status.SERVICE_UNAVAILABLE)
-                    .entity("Service temporarily unavailable")
+        String path = Optional.ofNullable(requestContext.getUriInfo())
+                .map(UriInfo::getPath)
+                .map(value -> value.startsWith("/") ? value.substring(1) : value)
+                .orElse("");
+
+        Bucket bucket;
+        if (CREDENTIAL_PATHS.contains(path)) {
+            bucket = buckets.get(clientIp + "|auth", k -> createNewBucket(authCapacity, authCapacity));
+        } else if (path.startsWith("file/get/")) {
+            // Image heavy pages make many of these at once, so they get their own, larger, allowance.
+            bucket = buckets.get(clientIp + "|file", k -> createNewBucket(capacity * 5, refillTokens * 5));
+        } else {
+            bucket = buckets.get(clientIp, k -> createNewBucket(capacity, refillTokens));
+        }
+
+        if (!bucket.tryConsume(1)) {
+            requestContext.abortWith(Response.status(Response.Status.TOO_MANY_REQUESTS)
+                    .header("Retry-After", "60")
+                    .entity("Too many requests")
                     .build());
-            return;
         }
     }
 }

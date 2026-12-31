@@ -9,7 +9,7 @@ import java.util.UUID;
 @Builder
 public class BlockPageCommand {
     private String title;
-    private int readBlock;
-    private int writeBlock;
+    private Integer readBlock;
+    private Integer writeBlock;
     private UUID loginToken;
 }
